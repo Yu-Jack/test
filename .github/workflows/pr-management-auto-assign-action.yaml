@@ -7,6 +7,23 @@ on:
     types: [completed]
 
 jobs:
+  debug-conditions:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Debug workflow run conditions
+        env:
+          CONCLUSION: ${{ toJSON(github.event.workflow_run.conclusion) }}
+          EVENT: ${{ toJSON(github.event.workflow_run.event) }}
+          PR_NUMBER: ${{ toJSON(github.event.workflow_run.pull_requests[0].number) }}
+          CONCLUSION_OK: ${{ toJSON(github.event.workflow_run.conclusion == 'success') }}
+          EVENT_OK: ${{ toJSON(github.event.workflow_run.event == 'pull_request') }}
+          PR_NUMBER_OK: ${{ toJSON(github.event.workflow_run.pull_requests[0].number != null) }}
+        run: |
+          printf 'conclusion: %s; == success: %s\n' "$CONCLUSION" "$CONCLUSION_OK"
+          printf 'event: %s; == pull_request: %s\n' "$EVENT" "$EVENT_OK"
+          printf 'pull request number: %s; != null: %s\n' "$PR_NUMBER" "$PR_NUMBER_OK"
+
   auto-assign:
     runs-on: ubuntu-latest
     if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0].number != null }}
