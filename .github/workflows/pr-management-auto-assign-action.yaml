@@ -6,31 +6,33 @@ on:
       - "PR Management Auto Assign Collect Data"
     types: [completed]
 
-env:
-  REPO_NAME: Yu-Jack/test
-
 jobs:
   auto-assign:
     runs-on: ubuntu-latest
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0].number != null }}
     permissions:
-      actions: read
       pull-requests: write
     steps:
-    - name: Download PR data artifact
-      uses: actions/download-artifact@v4
-      with:
-        name: pr-auto-assign-data
-        run-id: ${{ github.event.workflow_run.id }}
-        github-token: ${{ github.token }}
+      - name: Auto assign PR author
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
 
-    - name: Load PR data
-      run: |
-        cat pr-auto-assign-data.env >> $GITHUB_ENV
+          if [[ ! "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "workflow_run does not contain a valid pull request number" >&2
+            exit 1
+          fi
 
-    - name: Auto assign based on config
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        echo "Assigning PR author: $PR_AUTHOR"
-        gh pr edit "$PR_NUMBER" --repo "${{ github.repository }}" --add-assignee "$PR_AUTHOR"
+          pr_data=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")
+          pr_state=$(jq -r '.state // ""' <<< "$pr_data")
+          pr_author=$(jq -r '.user.login // ""' <<< "$pr_data")
+
+          if [[ "$pr_state" != "open" || -z "$pr_author" ]]; then
+            echo "Pull request is not open or has no author; skipping assignment"
+            exit 0
+          fi
+
+          echo "Assigning PR author: $pr_author"
+          gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-assignee "$pr_author"
